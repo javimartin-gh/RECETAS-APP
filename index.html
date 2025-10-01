@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recetas con tus ingredientes</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #2b1d1d;
+      color: #f5f5f5;
+      font-family: 'Segoe UI', sans-serif;
+    }
+    input, button {
+      background-color: #3a2828;
+      color: #f5f5f5;
+      border: 1px solid #5c3d3d;
+    }
+    input:focus {
+      outline: none;
+      border-color: #a67c52;
+    }
+    button:hover {
+      background-color: #5c3d3d;
+    }
+    a {
+      color: #f4a261;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-6">
+  <h1 class="text-3xl font-bold mb-6 text-center">🍽️ Encuentra recetas con tus ingredientes</h1>
+
+  <div class="w-full max-w-xl mb-6">
+    <label for="ingredients" class="block mb-2 text-lg">Introduce los ingredientes que tienes (separados por comas):</label>
+    <input type="text" id="ingredients" class="w-full p-3 rounded" placeholder="Ej: tomate, queso, pan" />
+  </div>
+
+  <button onclick="buscarReceta()" class="px-6 py-3 rounded font-semibold text-lg mb-6">Buscar receta</button>
+
+  <div id="receta" class="w-full max-w-3xl bg-[#3a2828] p-6 rounded shadow-lg hidden">
+    <h2 class="text-2xl font-bold mb-4">Propuesta de receta</h2>
+    <div id="contenidoReceta" class="space-y-6"></div>
+    <button onclick="buscarReceta()" class="mt-6 px-6 py-3 rounded font-semibold text-lg">🔄 Actualizar receta</button>
+  </div>
+
+  <script>
+    const apiKey = "c46523067d3e4c40bfe65d53940be314";
+
+    async function traducir(texto) {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(texto)}&langpair=en|es`;
+      try {
+        const res = await fetch(url);
+        const data = await res.json();
+        return data.responseData.translatedText;
+      } catch (error) {
+        console.warn("Error al traducir:", error);
+        return texto;
+      }
+    }
+
+    async function buscarReceta() {
+      const input = document.getElementById("ingredients").value.trim();
+      if (!input) {
+        alert("Por favor, introduce al menos un ingrediente.");
+        return;
+      }
+
+      const ingredientes = input.split(",").map(i => i.trim()).join(",");
+      const url = `https://api.spoonacular.com/recipes/findByIngredients?ingredients=${ingredientes}&number=5&ranking=2&ignorePantry=false&apiKey=${apiKey}`;
+
+      try {
+        const res = await fetch(url);
+        const recetas = await res.json();
+
+        if (!recetas.length) {
+          document.getElementById("contenidoReceta").innerHTML = "<p>No se encontraron recetas con esos ingredientes.</p>";
+        } else {
+          const receta = recetas[Math.floor(Math.random() * recetas.length)];
+          const detalles = await fetch(`https://api.spoonacular.com/recipes/${receta.id}/information?includeNutrition=false&apiKey=${apiKey}`);
+          const info = await detalles.json();
+
+          const tituloTraducido = await traducir(info.title);
+          const instruccionesTraducidas = info.instructions
+            ? await traducir(info.instructions)
+            : "No disponibles.";
+
+          let ingredientesTraducidos = "No disponibles";
+          if (info.extendedIngredients && info.extendedIngredients.length > 0) {
+            const traducciones = await Promise.all(
+              info.extendedIngredients.map(i => traducir(i.original))
+            );
+            ingredientesTraducidos = traducciones.map(t => `• ${t}`).join("<br>");
+          }
+
+          const enlaceValido = info.sourceUrl && info.sourceUrl.startsWith("http");
+
+          document.getElementById("contenidoReceta").innerHTML = `
+            <h3 class="text-xl font-semibold">${tituloTraducido}</h3>
+            <img src="${info.image}" alt="${info.title}" class="w-full rounded mb-4" />
+            <p><strong>Tiempo de preparación:</strong> ${info.readyInMinutes} minutos</p>
+            <p><strong>Ingredientes:</strong><br>${ingredientesTraducidos}</p>
+            <p><strong>Instrucciones (traducidas):</strong><br>${instruccionesTraducidas}</p>
+            ${
+              enlaceValido
+                ? `<p><strong>Enlace a la receta original:</strong> <a href="${info.sourceUrl}" target="_blank">Ver receta</a></p>`
+                : `<p><strong>Enlace a la receta original:</strong> No disponible</p>`
+            }
+          `;
+        }
+
+        document.getElementById("receta").classList.remove("hidden");
+      } catch (error) {
+        console.error("Error al buscar receta:", error);
+        alert("Hubo un problema al buscar la receta. Intenta de nuevo.");
+      }
+    }
+  </script>
+</body>
+</html>
